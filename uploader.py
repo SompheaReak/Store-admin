@@ -35,16 +35,23 @@ def optimize_and_upload(file):
     if isinstance(file, str):
         return {'secure_url': file}
 
+    import io
+    try:
+        if hasattr(file, 'seek'):
+            file.seek(0)
+        file_bytes = file.read()
+    except Exception as e:
+        print(f"[Upload] Failed to read file stream: {e}")
+        return {'secure_url': '/static/images/hero-bg.jpg'}
+
+    if not file_bytes:
+        return {'secure_url': '/static/images/hero-bg.jpg'}
+
     # Attempt Cloudinary if real credentials exist
     if CLOUDINARY_API_KEY and CLOUDINARY_API_KEY != "dummy_key" and CLOUDINARY_API_SECRET and CLOUDINARY_API_SECRET != "dummy_secret":
         try:
-            if hasattr(file, 'seek'):
-                try:
-                    file.seek(0)
-                except Exception:
-                    pass
             return cloudinary.uploader.upload(
-                file, format="webp", quality="auto", width=900, height=900, crop="limit"
+                io.BytesIO(file_bytes), format="webp", quality="auto", width=900, height=900, crop="limit"
             )
         except Exception as e:
             print(f"[Upload] Cloudinary upload failed ({e}); falling back to local file storage.")
@@ -55,15 +62,9 @@ def optimize_and_upload(file):
         orig_filename = getattr(file, 'filename', '') or 'upload.jpg'
         clean_name = secure_filename(orig_filename) or 'image.jpg'
 
-        if hasattr(file, 'seek'):
-            try:
-                file.seek(0)
-            except Exception:
-                pass
-
         try:
             from PIL import Image, ImageOps
-            img = Image.open(file)
+            img = Image.open(io.BytesIO(file_bytes))
             img = ImageOps.exif_transpose(img)
             if img.mode in ("RGBA", "P"):
                 img = img.convert("RGBA")
@@ -77,14 +78,10 @@ def optimize_and_upload(file):
             return {'secure_url': f'/static/uploads/{unique_name}'}
         except Exception as pil_err:
             print(f"[Upload] Pillow conversion skipped ({pil_err}); saving raw file.")
-            if hasattr(file, 'seek'):
-                try:
-                    file.seek(0)
-                except Exception:
-                    pass
             unique_name = f"{uuid.uuid4().hex[:10]}_{clean_name}"
             save_path = os.path.join(UPLOAD_FOLDER, unique_name)
-            file.save(save_path)
+            with open(save_path, 'wb') as out_f:
+                out_f.write(file_bytes)
             return {'secure_url': f'/static/uploads/{unique_name}'}
     except Exception as e:
         print(f"[Upload] Local save error: {e}")
