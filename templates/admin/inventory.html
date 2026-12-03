@@ -2441,12 +2441,33 @@
 
     // ================= 8. FORM & TAG LOGIC =================
     document.querySelectorAll('form.submit-form').forEach(form => {
-        form.addEventListener('submit', () => {
-            if (form.id === 'add-product-form' || form.querySelector('#variant-list')) {
-                syncUploadedFilesOrder();
-            }
+        form.addEventListener('submit', async (e) => {
             const overlay = document.getElementById('loading-overlay');
-            if(overlay) overlay.style.display = 'flex';
+            if (form.id === 'add-product-form' && uploadedFiles.length > 0) {
+                e.preventDefault();
+                if (overlay) overlay.style.display = 'flex';
+                try {
+                    const formData = new FormData(form);
+                    formData.delete('images');
+                    uploadedFiles.forEach(f => formData.append('images', f, f.name || 'photo.jpg'));
+                    const res = await fetch(form.action, {
+                        method: 'POST',
+                        body: formData,
+                        credentials: 'same-origin'
+                    });
+                    if (res.ok) {
+                        window.location.href = res.url || window.location.href;
+                        return;
+                    }
+                    alert('Upload failed (status ' + res.status + '). Please try again.');
+                } catch (err) {
+                    console.error('Upload submit error:', err);
+                    alert('Upload error: ' + err.message);
+                }
+                if (overlay) overlay.style.display = 'none';
+                return;
+            }
+            if (overlay) overlay.style.display = 'flex';
         });
     });
 
