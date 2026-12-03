@@ -119,6 +119,7 @@ def root_service_worker():
     response = app.send_static_file('sw.js')
     response.headers['Content-Type'] = 'application/javascript'
     response.headers['Service-Worker-Allowed'] = '/'
+    response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
     return response
 
 @app.route('/favicon.ico')
