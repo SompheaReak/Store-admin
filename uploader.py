@@ -38,6 +38,11 @@ def optimize_and_upload(file):
     # Attempt Cloudinary if real credentials exist
     if CLOUDINARY_API_KEY and CLOUDINARY_API_KEY != "dummy_key" and CLOUDINARY_API_SECRET and CLOUDINARY_API_SECRET != "dummy_secret":
         try:
+            if hasattr(file, 'seek'):
+                try:
+                    file.seek(0)
+                except Exception:
+                    pass
             return cloudinary.uploader.upload(
                 file, format="webp", quality="auto", width=900, height=900, crop="limit"
             )
@@ -49,8 +54,6 @@ def optimize_and_upload(file):
         os.makedirs(UPLOAD_FOLDER, exist_ok=True)
         orig_filename = getattr(file, 'filename', '') or 'upload.jpg'
         clean_name = secure_filename(orig_filename) or 'image.jpg'
-        unique_name = f"{uuid.uuid4().hex[:10]}_{clean_name}"
-        save_path = os.path.join(UPLOAD_FOLDER, unique_name)
 
         if hasattr(file, 'seek'):
             try:
@@ -58,8 +61,31 @@ def optimize_and_upload(file):
             except Exception:
                 pass
 
-        file.save(save_path)
-        return {'secure_url': f'/static/uploads/{unique_name}'}
+        try:
+            from PIL import Image, ImageOps
+            img = Image.open(file)
+            img = ImageOps.exif_transpose(img)
+            if img.mode in ("RGBA", "P"):
+                img = img.convert("RGBA")
+            else:
+                img = img.convert("RGB")
+            img.thumbnail((900, 900))
+            base_name = os.path.splitext(clean_name)[0] or 'image'
+            unique_name = f"{uuid.uuid4().hex[:10]}_{base_name}.webp"
+            save_path = os.path.join(UPLOAD_FOLDER, unique_name)
+            img.save(save_path, format="WEBP", quality=85)
+            return {'secure_url': f'/static/uploads/{unique_name}'}
+        except Exception as pil_err:
+            print(f"[Upload] Pillow conversion skipped ({pil_err}); saving raw file.")
+            if hasattr(file, 'seek'):
+                try:
+                    file.seek(0)
+                except Exception:
+                    pass
+            unique_name = f"{uuid.uuid4().hex[:10]}_{clean_name}"
+            save_path = os.path.join(UPLOAD_FOLDER, unique_name)
+            file.save(save_path)
+            return {'secure_url': f'/static/uploads/{unique_name}'}
     except Exception as e:
         print(f"[Upload] Local save error: {e}")
         return {'secure_url': '/static/images/hero-bg.jpg'}
