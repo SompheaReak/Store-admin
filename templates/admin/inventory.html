@@ -11,7 +11,7 @@
 
 <style>
     /* Premium Typography & Surface Treatments */
-    #view-inventory, #cat-modal, #global-save-bar, #bulk-save-overlay {
+    #view-inventory, #cat-modal, #bulk-save-overlay {
         font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
@@ -22,11 +22,21 @@
     .edit-mode { display: none; }
     .is-editing .view-mode { display: none; }
     .is-editing .edit-mode { display: block; animation: slideDown 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
-    .is-editing { grid-column: 1 / -1 !important; overflow: visible !important; }
+    .is-editing { grid-column: 1 / -1 !important; overflow: visible !important; will-change: auto !important; transform: none !important; }
+    .product-item.is-editing:hover { transform: none !important; }
     
     @keyframes slideDown { 
         from { opacity: 0; transform: translateY(-12px); } 
         to { opacity: 1; transform: translateY(0); } 
+    }
+
+    /* Prevent iPad/touch Safari focus zoom & scroll-reset bounce on inputs */
+    @media (pointer: coarse) {
+        #view-inventory input,
+        #view-inventory select,
+        #view-inventory textarea {
+            font-size: 16px !important;
+        }
     }
 
     /* Input & Focus Polish */
@@ -72,7 +82,7 @@
     .hide-scrollbar::-webkit-scrollbar { display: none; }
     .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-    /* Custom Admin Scrollbar for Sticky Add Box, Edit Box, and Variants */
+    /* Custom Admin Scrollbar (overscroll-behavior prevents iPad scroll bounce/chaining) */
     .custom-admin-scrollbar::-webkit-scrollbar {
         width: 6px;
         height: 6px;
@@ -91,7 +101,52 @@
     .custom-admin-scrollbar {
         scrollbar-width: thin;
         scrollbar-color: #cbd5e1 #f1f5f9;
-        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+        touch-action: pan-y;
+    }
+
+    /* Expanded Bulk / Variant Editor Modal State */
+    .is-expanded-variants {
+        position: fixed !important;
+        inset: 0.75rem !important;
+        z-index: 70 !important;
+        background-color: #ffffff !important;
+        border-radius: 1.5rem !important;
+        border: 2px solid #ff5000 !important;
+        box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.35) !important;
+        padding: 1rem !important;
+        display: flex !important;
+        flex-direction: column !important;
+        margin: 0 !important;
+        overflow: hidden !important;
+    }
+    @media (min-width: 768px) {
+        .is-expanded-variants {
+            inset: 1.5rem !important;
+            padding: 1.5rem !important;
+        }
+    }
+    .is-expanded-variants .sortable-container {
+        flex: 1 1 0% !important;
+        max-height: none !important;
+        display: grid !important;
+        grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
+        gap: 0.75rem !important;
+        align-content: start !important;
+        space-y: 0 !important;
+    }
+    @media (min-width: 768px) {
+        .is-expanded-variants .sortable-container {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        }
+    }
+    @media (min-width: 1280px) {
+        .is-expanded-variants .sortable-container {
+            grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        }
+    }
+    .is-expanded-variants .sortable-container > * + * {
+        margin-top: 0 !important;
     }
 </style>
 {% endblock %}
@@ -137,7 +192,7 @@
                 </button>
             </div>
 
-            <form id="add-product-form" action="/admin/product/add" method="POST" enctype="multipart/form-data" class="space-y-3 pt-2.5 submit-form flex-1 flex flex-col justify-between w-full min-w-0">
+            <form id="add-product-form" action="/admin/product/add" method="POST" enctype="multipart/form-data" class="space-y-3 pt-2.5 submit-form flex-1 flex flex-col w-full min-w-0">
                 <div class="space-y-3 w-full min-w-0">
                 
                 <!-- PRODUCT CODE INPUT (ADD FORM) -->
@@ -284,31 +339,37 @@
 
                 <!-- 4. Variant Config Container -->
                 <div id="variant-config" class="hidden space-y-2.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/60">
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2 shrink-0">
                         <span class="text-[10px] font-black text-slate-700 uppercase tracking-wider block">4. Configure Variants</span>
-                        <span class="text-[9px] font-bold text-slate-400"><i class="fa-solid fa-arrows-up-down text-orange-500 mr-0.5"></i> Drag to reorder</span>
+                        <div class="flex items-center gap-2">
+                            <span class="hidden sm:inline text-[9px] font-bold text-slate-400"><i class="fa-solid fa-arrows-up-down text-orange-500 mr-0.5"></i> Drag or # to reorder</span>
+                            <button type="button" id="bulk-expand-btn" onclick="toggleExpandVariantPanel('variant-config', this)" class="cursor-pointer px-2.5 py-1 bg-white hover:bg-orange-50 text-slate-700 hover:text-[#ff5000] border border-slate-200 hover:border-orange-300 rounded-lg font-black uppercase text-[9px] tracking-wider transition-all active:scale-95 flex items-center gap-1 shadow-2xs" title="Expand bulk editing view">
+                                <i class="fa-solid fa-up-right-and-down-left-from-center text-[9px]"></i>
+                                <span>Expand</span>
+                            </button>
+                        </div>
                     </div>
 
                     <!-- Bulk Item Quick Action Bar -->
-                    <div class="bg-white p-2 rounded-xl border border-orange-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-1.5 text-[9px]">
+                    <div class="bg-white p-2 rounded-xl border border-orange-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-1.5 text-[9px] shrink-0">
                         <span class="font-extrabold text-slate-700 flex items-center gap-1.5">
                             <i class="fa-solid fa-layer-group text-[#ff5000]"></i>
                             <span id="bulk-item-count-text">Bulk Edit Items</span>
                         </span>
                         <div class="flex items-center gap-1">
-                            <button type="button" onclick="applyCostPriceToAllVariants()" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-black uppercase text-[8px] transition-all active:scale-95 flex items-center gap-1" title="Sync Original Cost across all items">
+                            <button type="button" onclick="applyCostPriceToAllVariants()" class="cursor-pointer px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-black uppercase text-[8px] transition-all active:scale-95 flex items-center gap-1" title="Sync Original Cost across all items">
                                 <i class="fa-solid fa-lock text-[7px] text-slate-400"></i> Sync Cost
                             </button>
-                            <button type="button" onclick="applySellingPriceToAllVariants()" class="px-2 py-1 bg-orange-50 hover:bg-orange-100 text-[#ff5000] border border-orange-200/80 rounded-lg font-black uppercase text-[8px] transition-all active:scale-95 flex items-center gap-1" title="Sync Selling Price across all items">
+                            <button type="button" onclick="applySellingPriceToAllVariants()" class="cursor-pointer px-2 py-1 bg-orange-50 hover:bg-orange-100 text-[#ff5000] border border-orange-200/80 rounded-lg font-black uppercase text-[8px] transition-all active:scale-95 flex items-center gap-1" title="Sync Selling Price across all items">
                                 <i class="fa-solid fa-tag text-[7px]"></i> Sync Price
                             </button>
-                            <button type="button" onclick="applyStockToAllVariants()" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200/80 rounded-lg font-black uppercase text-[8px] transition-all active:scale-95 flex items-center gap-1" title="Sync Stock across all items">
+                            <button type="button" onclick="applyStockToAllVariants()" class="cursor-pointer px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200/80 rounded-lg font-black uppercase text-[8px] transition-all active:scale-95 flex items-center gap-1" title="Sync Stock across all items">
                                 <i class="fa-solid fa-cubes text-[7px]"></i> Sync Stock
                             </button>
                         </div>
                     </div>
 
-                    <div id="variant-list" class="space-y-2.5 max-h-[38vh] overflow-y-auto overflow-x-hidden w-full min-w-0 pr-0.5 custom-admin-scrollbar sortable-container"></div>
+                    <div id="variant-list" class="space-y-2.5 max-h-[38vh] overflow-y-auto overflow-x-hidden w-full min-w-0 pr-0.5 custom-admin-scrollbar overscroll-contain sortable-container"></div>
                 </div>
 
                 <!-- Pricing & Profit Setup (Selling Price & Stock Controls) -->
@@ -421,15 +482,20 @@
             </div>
         </div>
 
-        <div class="flex items-center justify-between px-1 shrink-0">
+        <div class="flex items-center justify-between px-1 shrink-0 gap-2">
             <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
                 Showing <span id="visible-item-count" class="text-slate-900 font-black">{{ products|length }}</span> Catalog Item(s)
             </span>
-            <span class="text-[9px] font-bold text-slate-400"><i class="fa-solid fa-arrows-up-down"></i> Drag cards to reorder</span>
+            <div class="flex items-center gap-2">
+                <span id="order-autosave-toast" class="hidden items-center gap-1 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-600 border border-emerald-200">
+                    <i class="fa-solid fa-check text-[8px]"></i> Order Saved
+                </span>
+                <span class="text-[9px] font-bold text-slate-400"><i class="fa-solid fa-arrows-up-down"></i> Drag or # to reorder</span>
+            </div>
         </div>
 
         <!-- Product Cards Grid (DRAGGABLE & INDEPENDENTLY SCROLLABLE: 3 PER ROW) -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-3 gap-3 md:gap-3.5 flex-1 min-h-0 overflow-y-auto custom-admin-scrollbar pr-1 auto-rows-max content-start pb-4" id="main-inventory-list">
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-3 gap-3 md:gap-3.5 flex-1 min-h-0 overflow-y-auto custom-admin-scrollbar overscroll-contain pr-1 auto-rows-max content-start pb-4" id="main-inventory-list">
             {% for p in products %}
             {% set p_variants = p.parsed_variants %}
             <div class="product-item bg-white rounded-2xl border border-slate-200/80 shadow-sm relative transition-all duration-300 hover:shadow-md hover:border-slate-300 flex flex-col justify-between min-h-fit {% if not p.is_visible %}bg-slate-50/80 opacity-75{% endif %}" id="item-{{p.id}}" data-store="{{p.store}}" data-title="{{ p.title|lower }}" data-code="{{ (p.product_code or '')|lower }}" data-id="{{ p.id }}" data-categories="{{ (p.category or '')|lower }}">
@@ -444,7 +510,7 @@
                             <i class="fa-solid fa-expand text-white text-3xl opacity-80"></i>
                         </div>
 
-                        <div class="absolute top-2 left-2 flex flex-wrap gap-1 items-start max-w-[calc(100%-3.2rem)] pointer-events-none z-10">
+                        <div class="absolute top-2 left-2 flex flex-wrap gap-1 items-start max-w-[calc(100%-7.5rem)] pointer-events-none z-10">
                             <span class="text-[7px] font-black text-white bg-slate-900/85 backdrop-blur px-1.5 py-0.5 rounded uppercase tracking-wider shadow-sm max-w-[70px] truncate">{{ p.store }}</span>
                             
                             {% if p.product_code %}
@@ -459,10 +525,18 @@
                             {% endif %}
                         </div>
 
-                        <!-- PRODUCT DRAG HANDLE -->
-                        <div class="product-drag-handle absolute top-2 right-2 bg-white/95 backdrop-blur px-1.5 py-0.5 rounded-lg border border-slate-200/80 shadow-sm z-10 cursor-grab hover:bg-[#ff5000] hover:text-white hover:border-[#ff5000] transition-colors flex items-center gap-1 text-slate-500 shrink-0" title="Drag to reorder catalog" onclick="event.stopPropagation()">
-                            <i class="fa-solid fa-grip-vertical text-[9px]"></i>
-                            <span class="font-mono text-[8px] font-bold">#{{ p.id }}</span>
+                        <!-- PRODUCT REORDER CONTROLS (Drag + Up/Down + Position #) -->
+                        <div class="absolute top-2 right-2 bg-white/95 backdrop-blur rounded-lg border border-slate-200/80 shadow-sm z-10 flex items-center overflow-hidden shrink-0" onclick="event.stopPropagation()">
+                            <div class="product-drag-handle px-1.5 py-1 cursor-grab active:cursor-grabbing hover:bg-[#ff5000] hover:text-white transition-colors flex items-center text-slate-400" title="Drag to reorder">
+                                <i class="fa-solid fa-grip-vertical text-[10px]"></i>
+                            </div>
+                            <button type="button" onclick="moveProductCard('{{ p.id }}', -1)" class="cursor-pointer px-1 py-1 text-slate-500 hover:bg-orange-50 hover:text-[#ff5000] border-l border-slate-200/70 transition-colors" title="Move earlier">
+                                <i class="fa-solid fa-chevron-up text-[9px]"></i>
+                            </button>
+                            <input type="number" min="1" value="{{ loop.index }}" onchange="moveProductToPosition('{{ p.id }}', this.value)" onfocus="this.select()" class="product-pos-input w-8 text-center font-mono text-[9px] font-black text-slate-700 bg-slate-50/80 border-l border-slate-200/70 outline-none focus:bg-white focus:text-[#ff5000] py-0.5" title="Type position # to move">
+                            <button type="button" onclick="moveProductCard('{{ p.id }}', 1)" class="cursor-pointer px-1 py-1 text-slate-500 hover:bg-orange-50 hover:text-[#ff5000] border-l border-slate-200/70 transition-colors" title="Move later">
+                                <i class="fa-solid fa-chevron-down text-[9px]"></i>
+                            </button>
                         </div>
                     </div>
 
@@ -657,22 +731,8 @@
     </div>
 </div>
 
-<!-- ==================== STICKY GLOBAL SAVE BAR ==================== -->
-<div id="global-save-bar" class="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[55] bg-slate-900/95 backdrop-blur-md border border-slate-800 text-white px-5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-6 transition-all duration-300 translate-y-28 opacity-0 pointer-events-none max-w-md w-[calc(100%-2rem)]">
-    <div class="flex-1">
-        <p class="text-[9px] font-black uppercase tracking-wider text-[#ff5000]">Unsaved Changes Detected</p>
-        <p class="text-xs text-slate-300 font-bold" id="unsaved-count-text">You are editing products.</p>
-    </div>
-    <div class="flex gap-2 shrink-0">
-        <button type="button" onclick="cancelAllEdits()" class="px-3 py-2 border border-slate-700 hover:bg-slate-800 rounded-xl text-[10px] font-extrabold uppercase transition-colors">Discard</button>
-        <button type="button" id="save-all-btn" onclick="saveAllProductEdits()" class="hidden px-4 py-2 bg-[#ff5000] hover:bg-orange-600 rounded-xl text-[10px] font-extrabold uppercase tracking-wider transition-colors flex items-center gap-1.5 shadow-lg shadow-orange-950/20">
-            <i class="fa-solid fa-cloud-arrow-up text-xs"></i> Save Edits
-        </button>
-        <button type="button" id="save-order-btn" onclick="saveProductOrder()" class="hidden px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-xl text-[10px] font-extrabold uppercase tracking-wider transition-colors flex items-center gap-1.5 shadow-lg shadow-blue-950/20">
-            <i class="fa-solid fa-sort text-xs"></i> Save New Order
-        </button>
-    </div>
-</div>
+<!-- ==================== VARIANT EXPAND BACKDROP ==================== -->
+<div id="variant-expand-backdrop" onclick="collapseAllExpandedVariants()" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-[65] hidden"></div>
 
 <!-- ==================== BULK SAVE PROGRESS OVERLAY ==================== -->
 <div id="bulk-save-overlay" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[100] hidden items-center justify-center flex-col p-6 overscroll-contain">
@@ -805,7 +865,7 @@
                 code: p.product_code || ''
             }
         ];
-        variants.forEach(v => {
+        variants.forEach((v, vIdx) => {
             const vCats = v.category ? v.category.split(',').map(c => c.trim()).filter(c => c) : [];
             let vCatBadges = '';
             vCats.forEach(vc => {
@@ -818,10 +878,19 @@
 
             variantRowsHtml += `
             <div class="variant-row flex flex-col gap-2 bg-white p-2.5 rounded-xl border ${isVarOos ? 'border-rose-200 bg-rose-50/20' : 'border-slate-200'} shadow-sm relative group hover:border-[#ff5000] transition-colors w-full min-w-0 box-border overflow-hidden" data-variant-image="${escapeHtml(v.image || '')}">
-                <!-- ROW 1: Grip + Thumb + SKU Code + Actions -->
+                <!-- ROW 1: Grip + Order + Thumb + SKU Code + Actions -->
                 <div class="flex items-center gap-1.5 w-full min-w-0">
-                    <div class="handle p-1 cursor-grab active:cursor-grabbing text-slate-400 hover:text-[#ff5000] hover:bg-orange-50 rounded transition-colors flex items-center justify-center shrink-0 touch-none select-none" style="touch-action: none;" title="Drag to reorder">
-                        <i class="fa-solid fa-grip-vertical text-xs"></i>
+                    <div class="flex items-center bg-slate-50 border border-slate-200 rounded-lg overflow-hidden shrink-0">
+                        <div class="handle px-1 py-1 cursor-grab active:cursor-grabbing text-slate-400 hover:text-[#ff5000] hover:bg-orange-50 transition-colors flex items-center justify-center touch-none select-none" style="touch-action: none;" title="Drag to reorder">
+                            <i class="fa-solid fa-grip-vertical text-[11px]"></i>
+                        </div>
+                        <button type="button" onclick="moveVariantRow(this, -1)" class="cursor-pointer px-1 py-1 text-slate-400 hover:text-[#ff5000] hover:bg-orange-50 border-l border-slate-200/80 transition-colors" title="Move up">
+                            <i class="fa-solid fa-chevron-up text-[9px]"></i>
+                        </button>
+                        <input type="number" min="1" value="${vIdx + 1}" onchange="moveVariantRowToPosition(this, this.value)" onfocus="this.select()" class="variant-pos-input w-7 text-center font-mono text-[9px] font-black text-slate-700 bg-white border-l border-slate-200/80 outline-none focus:text-[#ff5000] py-0.5" title="Position #">
+                        <button type="button" onclick="moveVariantRow(this, 1)" class="cursor-pointer px-1 py-1 text-slate-400 hover:text-[#ff5000] hover:bg-orange-50 border-l border-slate-200/80 transition-colors" title="Move down">
+                            <i class="fa-solid fa-chevron-down text-[9px]"></i>
+                        </button>
                     </div>
                     <div class="relative w-9 h-9 bg-slate-50 border border-slate-200 rounded-lg p-0.5 shrink-0 cursor-pointer hover:border-[#ff5000] transition-colors flex items-center justify-center overflow-hidden" onclick="openImageViewer('${escapeHtml(v.image || '')}')" title="Click to view image">
                         <img src="${escapeHtml(v.image || '')}" class="max-w-full max-h-full object-contain mix-blend-multiply variant-image-preview">
@@ -835,10 +904,10 @@
                         <input type="text" name="v_codes[]" value="${escapeHtml(v.code || '')}" oninput="autoSequenceCodes(this)" placeholder="Code" class="variant-code-input input-field w-full pl-5 pr-1 text-xs font-mono font-bold uppercase tracking-wider bg-slate-50 focus:bg-white h-7.5 py-0">
                     </div>
 
-                    <button type="button" onclick="toggleVariantDetails(this)" class="w-7 h-7 bg-slate-50 border border-slate-200 rounded-lg text-slate-500 hover:bg-orange-50 hover:text-[#ff5000] hover:border-orange-200 transition-colors flex items-center justify-center shrink-0 shadow-xs" title="More Details">
+                    <button type="button" onclick="toggleVariantDetails(this)" class="cursor-pointer w-7 h-7 bg-slate-50 border border-slate-200 rounded-lg text-slate-500 hover:bg-orange-50 hover:text-[#ff5000] hover:border-orange-200 transition-colors flex items-center justify-center shrink-0 shadow-xs" title="More Details">
                         <i class="fa-solid fa-sliders text-[11px]"></i>
                     </button>
-                    <button type="button" onclick="removeVariantRow(this, '${p.id}')" class="w-7 h-7 bg-slate-50 border border-slate-200 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors flex items-center justify-center shrink-0 shadow-xs" title="Delete Variant">
+                    <button type="button" onclick="removeVariantRow(this, '${p.id}')" class="cursor-pointer w-7 h-7 bg-slate-50 border border-slate-200 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors flex items-center justify-center shrink-0 shadow-xs" title="Delete Variant">
                         <i class="fa-solid fa-trash-can text-[11px]"></i>
                     </button>
 
@@ -929,19 +998,24 @@
 
         container.innerHTML = `
         <form action="/admin/product/update/${p.id}" method="POST" enctype="multipart/form-data" class="bg-slate-50 p-5 md:p-6 rounded-3xl border-2 border-[#ff5000] ring-4 ring-orange-500/10 shadow-2xl relative w-full max-h-[85vh] overflow-y-auto custom-admin-scrollbar overscroll-contain edit-product-form" data-product-id="${p.id}">
-            <div class="flex justify-between items-center border-b border-slate-200 pb-3.5 mb-4 sticky top-0 bg-slate-50/95 backdrop-blur z-20 pt-1 -mt-1">
+            <div class="flex justify-between items-center border-b border-slate-200 pb-3.5 mb-4 sticky top-0 bg-slate-50/95 backdrop-blur z-20 pt-1 -mt-1 gap-2">
                 <div class="flex items-center gap-2">
                     <div class="w-8 h-8 rounded-xl bg-orange-100 flex items-center justify-center text-[#ff5000]">
                         <i class="fa-solid fa-pen-to-square text-xs"></i>
                     </div>
                     <div>
                         <h5 class="text-sm font-black text-slate-900 uppercase tracking-wider">Edit Product</h5>
-                        <p class="text-[9px] text-slate-400 font-bold">Product ID: #${p.id}</p>
+                        <p class="text-[9px] text-slate-400 font-bold">Product ID: #${p.id} · Auto-saves changes</p>
                     </div>
                 </div>
-                <button type="button" onclick="toggleEdit('${p.id}')" class="text-[10px] font-black text-slate-600 bg-white border border-slate-200 hover:bg-red-50 hover:text-red-600 hover:border-red-200 px-3.5 py-1.5 rounded-xl shadow-sm transition-all uppercase tracking-wider flex items-center gap-1">
-                    <i class="fa-solid fa-xmark"></i> Close
-                </button>
+                <div class="flex items-center gap-2">
+                    <span id="edit-autosave-status-${p.id}" class="hidden items-center gap-1 text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-200">
+                        <i class="fa-solid fa-check text-[8px]"></i> Saved
+                    </span>
+                    <button type="button" onclick="toggleEdit('${p.id}')" class="cursor-pointer text-[10px] font-black text-slate-600 bg-white border border-slate-200 hover:bg-red-50 hover:text-red-600 hover:border-red-200 px-3.5 py-1.5 rounded-xl shadow-sm transition-all uppercase tracking-wider flex items-center gap-1">
+                        <i class="fa-solid fa-xmark"></i> Close
+                    </button>
+                </div>
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
@@ -1082,14 +1156,20 @@
                 </div>
             </div>
 
-            <div class="space-y-3 pt-3 border-t border-slate-200">
-                <div class="flex items-center justify-between">
+            <div id="edit-variants-wrapper-${p.id}" class="space-y-3 pt-3 border-t border-slate-200">
+                <div class="flex items-center justify-between gap-2 shrink-0">
                     <span class="text-[10px] font-black text-slate-900 uppercase tracking-wider">Product Variants Matrix</span>
-                    <span class="text-[9px] font-bold text-slate-400"><i class="fa-solid fa-arrows-up-down mr-1"></i> Drag handle to reorder</span>
+                    <div class="flex items-center gap-2">
+                        <span class="hidden sm:inline text-[9px] font-bold text-slate-400"><i class="fa-solid fa-arrows-up-down mr-1"></i> Drag or # to reorder</span>
+                        <button type="button" onclick="toggleExpandVariantPanel('edit-variants-wrapper-${p.id}', this)" class="cursor-pointer px-2.5 py-1 bg-white hover:bg-orange-50 text-slate-700 hover:text-[#ff5000] border border-slate-200 hover:border-orange-300 rounded-lg font-black uppercase text-[9px] tracking-wider transition-all active:scale-95 flex items-center gap-1 shadow-2xs" title="Expand variant editing view">
+                            <i class="fa-solid fa-up-right-and-down-left-from-center text-[9px]"></i>
+                            <span>Expand</span>
+                        </button>
+                    </div>
                 </div>
 
                 ${variants.length > 1 ? `
-                <div class="bg-blue-50/70 p-2 rounded-xl border border-blue-100 flex items-center justify-between gap-2">
+                <div class="bg-blue-50/70 p-2 rounded-xl border border-blue-100 flex items-center justify-between gap-2 shrink-0">
                     <span class="text-[9px] font-black text-blue-600 uppercase tracking-wider flex items-center gap-1 shrink-0">
                         <i class="fa-solid fa-wand-magic-sparkles"></i> Magic Batch
                     </span>
@@ -1106,7 +1186,7 @@
                     </div>
                 </div>` : ''}
 
-                <div id="sortable-variants-${p.id}" class="space-y-2 max-h-[45vh] overflow-y-auto overflow-x-hidden w-full min-w-0 pr-0.5 custom-admin-scrollbar sortable-container">
+                <div id="sortable-variants-${p.id}" class="space-y-2 max-h-[45vh] overflow-y-auto overflow-x-hidden w-full min-w-0 pr-0.5 custom-admin-scrollbar overscroll-contain sortable-container">
                     ${variantRowsHtml}
                 </div>
             </div>
@@ -1146,16 +1226,33 @@
         // Initialize Tag Inputs for this form
         container.querySelectorAll('.tag-container').forEach(setupTagInput);
 
+        // Attach Auto-Save Listeners on Edit Form
+        const editFormEl = container.querySelector('form.edit-product-form');
+        if (editFormEl) {
+            editFormEl.addEventListener('input', (e) => {
+                if (e.target.classList.contains('variant-pos-input') || e.target.classList.contains('tag-input') || (e.target.id && e.target.id.startsWith('edit-batch-'))) return;
+                scheduleEditAutoSave(p.id, false);
+            });
+            editFormEl.addEventListener('change', (e) => {
+                if (e.target.classList.contains('variant-pos-input') || e.target.classList.contains('tag-input') || (e.target.id && e.target.id.startsWith('edit-batch-'))) return;
+                scheduleEditAutoSave(p.id, true);
+            });
+        }
+
         // Initialize Variant Drag Sorting
         const sortableContainer = document.getElementById(`sortable-variants-${p.id}`);
         if (sortableContainer && typeof Sortable !== 'undefined') {
             new Sortable(sortableContainer, {
                 handle: '.handle',
                 animation: 180,
+                delay: 150,
+                delayOnTouchOnly: true,
+                touchStartThreshold: 5,
                 ghostClass: 'bg-orange-50',
                 onEnd: function() {
+                    syncVariantPositionBadges(sortableContainer);
                     syncFirstVariantThumbnail(p.id);
-                    updateGlobalSaveBar();
+                    scheduleEditAutoSave(p.id, true);
                 }
             });
         }
@@ -1171,12 +1268,17 @@
             renderProductEditForm(id);
         }
 
+        const wasEditing = item.classList.contains('is-editing');
+        if (wasEditing) {
+            collapseAllExpandedVariants();
+            flushEditAutoSave(id);
+        }
+
         item.classList.toggle('is-editing'); 
         if (item.classList.contains('is-editing')) {
             syncFirstVariantThumbnail(id);
-            setTimeout(() => item.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+            setTimeout(() => item.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 150);
         }
-        updateGlobalSaveBar();
     }
     
     function openCatModal() { document.getElementById('cat-modal').classList.remove('hidden'); }
@@ -1210,9 +1312,11 @@
     function removeVariantRow(button, productId) {
         const row = button.closest('.variant-row');
         if (row) {
+            const container = row.parentElement;
             row.remove();
+            if (container) syncVariantPositionBadges(container);
             syncFirstVariantThumbnail(productId);
-            updateGlobalSaveBar();
+            scheduleEditAutoSave(productId, true);
         }
     }
 
@@ -1361,7 +1465,7 @@
             defaultNotice.classList.remove('hidden');
             syncFirstVariantThumbnail(productId);
         }
-        updateGlobalSaveBar();
+        scheduleEditAutoSave(productId, true);
     }
 
     function previewExistingThumbnail(input, productId) {
@@ -1424,150 +1528,323 @@
         } else {
             container.classList.add('hidden');
         }
-        updateGlobalSaveBar();
+        scheduleEditAutoSave(pid, true);
     }
 
-    // ================= 4. GLOBAL BATCH SAVE SYSTEM & REORDERING =================
-    function updateGlobalSaveBar() {
-        const bar = document.getElementById('global-save-bar');
-        const countText = document.getElementById('unsaved-count-text');
-        
-        const saveAllBtn = document.getElementById('save-all-btn');
-        const saveOrderBtn = document.getElementById('save-order-btn');
-        
-        const editingItems = document.querySelectorAll('.product-item.is-editing');
-        const count = editingItems.length;
+    // ================= 4. AUTO-SAVE, EASY REORDERING & EXPAND VIEW =================
+    const editAutoSaveTimers = {};
+    const editAutoSaveInFlight = {};
 
-        let isVisible = false;
-        let messages = [];
-
-        if (count > 0) {
-            messages.push(`Editing ${count} product(s).`);
-            saveAllBtn.classList.remove('hidden');
-            isVisible = true;
-        } else {
-            saveAllBtn.classList.add('hidden');
-        }
-
-        if (productOrderChanged) {
-            messages.push(`New display order.`);
-            saveOrderBtn.classList.remove('hidden');
-            isVisible = true;
-        } else {
-            saveOrderBtn.classList.add('hidden');
-        }
-
-        if (isVisible) {
-            countText.innerText = messages.join(' | ');
-            bar.classList.remove('translate-y-28', 'opacity-0', 'pointer-events-none');
-            bar.classList.add('translate-y-0', 'opacity-100', 'pointer-events-auto');
-        } else {
-            bar.classList.add('translate-y-28', 'opacity-0', 'pointer-events-none');
-            bar.classList.remove('translate-y-0', 'opacity-100', 'pointer-events-auto');
+    function setEditAutoSaveBadge(productId, state) {
+        const badge = document.getElementById(`edit-autosave-status-${productId}`);
+        if (!badge) return;
+        badge.classList.remove('hidden');
+        badge.classList.add('inline-flex');
+        if (state === 'saving') {
+            badge.className = 'inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg bg-orange-50 text-[#ff5000] border border-orange-200';
+            badge.innerHTML = '<i class="fa-solid fa-spinner animate-spin text-[8px]"></i> Saving...';
+        } else if (state === 'saved') {
+            badge.className = 'inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-200';
+            badge.innerHTML = '<i class="fa-solid fa-check text-[8px]"></i> Saved';
+        } else if (state === 'error') {
+            badge.className = 'inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 border border-rose-200';
+            badge.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-[8px]"></i> Retry';
         }
     }
 
-    function cancelAllEdits() {
-        if (confirm("Discard all unsaved edits?")) {
-            document.querySelectorAll('.product-item.is-editing').forEach(item => {
-                item.classList.remove('is-editing');
-            });
-            if(productOrderChanged) {
-                window.location.reload();
-                return;
+    function scheduleEditAutoSave(productId, immediate = false) {
+        if (!productId) return;
+        if (editAutoSaveTimers[productId]) {
+            clearTimeout(editAutoSaveTimers[productId]);
+            delete editAutoSaveTimers[productId];
+        }
+        setEditAutoSaveBadge(productId, 'saving');
+        const delay = immediate ? 60 : 550;
+        editAutoSaveTimers[productId] = setTimeout(() => {
+            delete editAutoSaveTimers[productId];
+            executeEditAutoSave(productId);
+        }, delay);
+    }
+
+    function flushEditAutoSave(productId) {
+        if (editAutoSaveTimers[productId]) {
+            clearTimeout(editAutoSaveTimers[productId]);
+            delete editAutoSaveTimers[productId];
+            executeEditAutoSave(productId);
+        }
+    }
+
+    async function executeEditAutoSave(productId) {
+        const form = document.querySelector(`form.edit-product-form[data-product-id="${productId}"]`);
+        if (!form) return;
+        if (editAutoSaveInFlight[productId]) {
+            // Re-queue once current request finishes
+            editAutoSaveTimers[productId] = setTimeout(() => executeEditAutoSave(productId), 200);
+            return;
+        }
+        editAutoSaveInFlight[productId] = true;
+        setEditAutoSaveBadge(productId, 'saving');
+
+        const formData = new FormData(form);
+        const toggle = form.querySelector('.edit-thumbnail-toggle');
+        formData.set('use_custom_thumbnail', toggle && toggle.checked ? 'true' : 'false');
+
+        const newImagesInput = form.querySelector('input[name="new_images"]');
+        const newDetailInput = form.querySelector('input[name="new_detail_images"]');
+        const hasNewFiles = Boolean(
+            (newImagesInput && newImagesInput.files && newImagesInput.files.length > 0) ||
+            (newDetailInput && newDetailInput.files && newDetailInput.files.length > 0)
+        );
+
+        try {
+            const response = await fetch(form.action, { method: 'POST', body: formData });
+            if (!response.ok) throw new Error(`Status: ${response.status}`);
+
+            setEditAutoSaveBadge(productId, 'saved');
+            syncCardDisplayFromEditForm(productId, form);
+
+            if (hasNewFiles) {
+                if (newImagesInput) newImagesInput.value = '';
+                if (newDetailInput) newDetailInput.value = '';
+                setTimeout(() => window.location.reload(), 400);
             }
-            updateGlobalSaveBar();
+        } catch (error) {
+            console.error(`Auto-save error for product ${productId}:`, error);
+            setEditAutoSaveBadge(productId, 'error');
+        } finally {
+            editAutoSaveInFlight[productId] = false;
         }
     }
 
-    async function saveProductOrder() {
-        const items = document.querySelectorAll('.product-item');
+    function syncCardDisplayFromEditForm(productId, form) {
+        const item = document.getElementById(`item-${productId}`);
+        if (!item || !form) return;
+
+        const titleVal = form.querySelector('input[name="title"]')?.value || '';
+        const priceVal = parseFloat(form.querySelector('input[name="price"]')?.value) || 0;
+        const costVal = parseFloat(form.querySelector('input[name="cost_price"]')?.value) || 0;
+        const stockVal = Math.max(0, parseInt(form.querySelector('input[name="stock"]')?.value) || 0);
+        const catVal = form.querySelector('input[name="category"]')?.value || '';
+
+        const titleEl = item.querySelector('.view-mode h4');
+        if (titleEl && titleVal) titleEl.textContent = titleVal;
+
+        const displayPrice = document.getElementById(`card-display-price-${productId}`);
+        const displayCost = document.getElementById(`card-display-cost-${productId}`);
+        const displayKhr = document.getElementById(`card-display-khr-${productId}`);
+        const stockValSpan = document.getElementById(`card-stock-val-${productId}`);
+        const stockBadge = document.getElementById(`card-stock-badge-${productId}`);
+
+        if (displayPrice) displayPrice.innerText = `$ ${priceVal.toFixed(2)}`;
+        if (displayCost) displayCost.innerText = `Cost: $ ${costVal.toFixed(2)}`;
+        if (displayKhr) displayKhr.innerText = `${Math.round(priceVal * 4000).toLocaleString()} ៛`;
+        if (stockValSpan) stockValSpan.innerText = stockVal;
+        if (stockBadge) {
+            stockBadge.className = stockVal <= 0
+                ? 'text-[10px] font-extrabold text-rose-500 bg-rose-50 border border-rose-200/60 px-1.5 py-0.5 rounded transition-all'
+                : 'text-[10px] font-extrabold text-emerald-600 bg-emerald-50 border border-emerald-200/60 px-1.5 py-0.5 rounded transition-all';
+        }
+
+        const quickStock = document.getElementById(`card-quick-stock-${productId}`);
+        const quickOos = document.getElementById(`card-quick-oos-${productId}`);
+        const quickCost = document.getElementById(`card-quick-cost-${productId}`);
+        const quickPrice = document.getElementById(`card-quick-price-${productId}`);
+        const quickCat = document.getElementById(`card-quick-cat-${productId}`);
+        if (quickStock) quickStock.value = stockVal;
+        if (quickOos) quickOos.checked = stockVal <= 0;
+        if (quickCost) quickCost.value = costVal.toFixed(2);
+        if (quickPrice) quickPrice.value = priceVal.toFixed(2);
+        if (quickCat) quickCat.value = catVal;
+
+        item.dataset.title = titleVal.toLowerCase();
+        item.dataset.categories = catVal.toLowerCase();
+    }
+
+    function updateProductPositionBadges() {
+        const items = document.querySelectorAll('#main-inventory-list .product-item');
+        items.forEach((el, idx) => {
+            const posInput = el.querySelector('.product-pos-input');
+            if (posInput) posInput.value = idx + 1;
+        });
+    }
+
+    let orderSaveToastTimer = null;
+    async function autoSaveProductOrder() {
+        const items = document.querySelectorAll('#main-inventory-list .product-item');
         const orderedIds = Array.from(items).map(item => item.dataset.id);
-        
-        if(orderedIds.length === 0) return;
-        
-        const overlay = document.getElementById('bulk-save-overlay');
-        const statusText = document.getElementById('bulk-save-status');
-        const fractionText = document.getElementById('bulk-save-fraction');
-        const percentageText = document.getElementById('bulk-save-percentage');
-        const progressBar = document.getElementById('bulk-save-progress-bar');
-        
-        overlay.classList.remove('hidden');
-        overlay.classList.add('flex');
-        
-        statusText.innerText = `Saving New Order...`;
-        fractionText.innerText = `1 / 1 SAVED`;
-        percentageText.innerText = `50%`;
-        progressBar.style.width = `50%`;
-        
+        if (orderedIds.length === 0) return;
+
+        const toast = document.getElementById('order-autosave-toast');
+        if (toast) {
+            toast.classList.remove('hidden');
+            toast.classList.add('inline-flex');
+            toast.className = 'inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-orange-50 text-[#ff5000] border border-orange-200';
+            toast.innerHTML = '<i class="fa-solid fa-spinner animate-spin text-[8px]"></i> Saving Order...';
+        }
+
         try {
             const formData = new FormData();
             formData.append('product_order', JSON.stringify(orderedIds));
-            
-            const response = await fetch('/admin/product/reorder', {
-                method: 'POST',
-                body: formData
-            });
-            
-            if(!response.ok) throw new Error("Failed to save order");
-            
-            progressBar.style.width = `100%`;
-            percentageText.innerText = `100%`;
-            statusText.innerHTML = `<span class="text-emerald-600 font-extrabold"><i class="fa-solid fa-check-double mr-1"></i> Order Saved!</span>`;
-            
-            setTimeout(() => { window.location.reload(); }, 800);
-            
+            const response = await fetch('/admin/product/reorder', { method: 'POST', body: formData });
+            if (!response.ok) throw new Error('Failed to save order');
+
+            if (toast) {
+                toast.className = 'inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-600 border border-emerald-200';
+                toast.innerHTML = '<i class="fa-solid fa-check text-[8px]"></i> Order Saved';
+                if (orderSaveToastTimer) clearTimeout(orderSaveToastTimer);
+                orderSaveToastTimer = setTimeout(() => {
+                    toast.classList.add('hidden');
+                    toast.classList.remove('inline-flex');
+                }, 2000);
+            }
         } catch (e) {
             console.error(e);
-            alert("Failed to save the new order. Please check your connection.");
-            overlay.classList.add('hidden');
-            overlay.classList.remove('flex');
-        }
-    }
-
-    async function saveAllProductEdits() {
-        const editingForms = Array.from(document.querySelectorAll('.product-item.is-editing form.edit-product-form'));
-        if (editingForms.length === 0) return;
-
-        const overlay = document.getElementById('bulk-save-overlay');
-        const statusText = document.getElementById('bulk-save-status');
-        const progressBar = document.getElementById('bulk-save-progress-bar');
-        const fractionText = document.getElementById('bulk-save-fraction');
-        const percentageText = document.getElementById('bulk-save-percentage');
-
-        overlay.classList.remove('hidden');
-        overlay.classList.add('flex');
-
-        const total = editingForms.length;
-        let savedCount = 0;
-
-        for (let i = 0; i < total; i++) {
-            const form = editingForms[i];
-            const pId = form.dataset.productId;
-            statusText.innerText = `Saving product #${pId} (${i + 1} of ${total})...`;
-            
-            const formData = new FormData(form);
-            const toggle = form.querySelector('.edit-thumbnail-toggle');
-            formData.set('use_custom_thumbnail', toggle && toggle.checked ? 'true' : 'false');
-
-            try {
-                const response = await fetch(form.action, { method: 'POST', body: formData });
-                if (!response.ok) throw new Error(`Status: ${response.status}`);
-
-                savedCount++;
-                const progressPercent = Math.round((savedCount / total) * 100);
-                progressBar.style.width = `${progressPercent}%`;
-                fractionText.innerText = `${savedCount} / ${total} SAVED`;
-                percentageText.innerText = `${progressPercent}%`;
-
-            } catch (error) {
-                console.error(`Error saving product ${pId}:`, error);
+            if (toast) {
+                toast.className = 'inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-rose-50 text-rose-600 border border-rose-200';
+                toast.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-[8px]"></i> Order Save Failed';
             }
         }
-
-        statusText.innerHTML = `<span class="text-emerald-600 font-extrabold"><i class="fa-solid fa-check-double mr-1"></i> All changes updated! Reloading...</span>`;
-        setTimeout(() => { window.location.reload(); }, 1200);
     }
+
+    window.moveProductCard = function(productId, delta) {
+        const list = document.getElementById('main-inventory-list');
+        const item = document.getElementById(`item-${productId}`);
+        if (!list || !item) return;
+
+        const items = Array.from(list.querySelectorAll('.product-item'));
+        const idx = items.indexOf(item);
+        const targetIdx = idx + delta;
+        if (targetIdx < 0 || targetIdx >= items.length) return;
+
+        if (delta < 0) {
+            list.insertBefore(item, items[targetIdx]);
+        } else {
+            list.insertBefore(item, items[targetIdx].nextSibling);
+        }
+        updateProductPositionBadges();
+        autoSaveProductOrder();
+    };
+
+    window.moveProductToPosition = function(productId, targetPosRaw) {
+        const list = document.getElementById('main-inventory-list');
+        const item = document.getElementById(`item-${productId}`);
+        if (!list || !item) return;
+
+        const items = Array.from(list.querySelectorAll('.product-item'));
+        const targetIdx = Math.max(0, Math.min(items.length - 1, (parseInt(targetPosRaw, 10) || 1) - 1));
+        const currentIdx = items.indexOf(item);
+        if (targetIdx === currentIdx) {
+            updateProductPositionBadges();
+            return;
+        }
+
+        if (targetIdx < currentIdx) {
+            list.insertBefore(item, items[targetIdx]);
+        } else {
+            list.insertBefore(item, items[targetIdx].nextSibling);
+        }
+        updateProductPositionBadges();
+        item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        autoSaveProductOrder();
+    };
+
+    function syncVariantPositionBadges(container) {
+        if (!container) return;
+        const rows = container.querySelectorAll('.variant-row');
+        rows.forEach((row, idx) => {
+            const posInput = row.querySelector('.variant-pos-input');
+            if (posInput) posInput.value = idx + 1;
+        });
+    }
+
+    function handleVariantContainerReordered(container) {
+        syncVariantPositionBadges(container);
+        if (container.id === 'variant-list') {
+            if (typeof syncUploadedFilesOrder === 'function') syncUploadedFilesOrder();
+        } else {
+            const editForm = container.closest('form.edit-product-form');
+            if (editForm && editForm.dataset.productId) {
+                syncFirstVariantThumbnail(editForm.dataset.productId);
+                scheduleEditAutoSave(editForm.dataset.productId, true);
+            }
+        }
+    }
+
+    window.moveVariantRow = function(btn, delta) {
+        const row = btn.closest('.variant-row');
+        const container = row ? row.parentElement : null;
+        if (!row || !container) return;
+
+        const rows = Array.from(container.querySelectorAll(':scope > .variant-row'));
+        const idx = rows.indexOf(row);
+        const targetIdx = idx + delta;
+        if (targetIdx < 0 || targetIdx >= rows.length) return;
+
+        if (delta < 0) {
+            container.insertBefore(row, rows[targetIdx]);
+        } else {
+            container.insertBefore(row, rows[targetIdx].nextSibling);
+        }
+        handleVariantContainerReordered(container);
+    };
+
+    window.moveVariantRowToPosition = function(input, targetPosRaw) {
+        const row = input.closest('.variant-row');
+        const container = row ? row.parentElement : null;
+        if (!row || !container) return;
+
+        const rows = Array.from(container.querySelectorAll(':scope > .variant-row'));
+        const targetIdx = Math.max(0, Math.min(rows.length - 1, (parseInt(targetPosRaw, 10) || 1) - 1));
+        const currentIdx = rows.indexOf(row);
+        if (targetIdx === currentIdx) {
+            syncVariantPositionBadges(container);
+            return;
+        }
+
+        if (targetIdx < currentIdx) {
+            container.insertBefore(row, rows[targetIdx]);
+        } else {
+            container.insertBefore(row, rows[targetIdx].nextSibling);
+        }
+        handleVariantContainerReordered(container);
+    };
+
+    window.toggleExpandVariantPanel = function(wrapperId, btn) {
+        const wrapper = document.getElementById(wrapperId);
+        const backdrop = document.getElementById('variant-expand-backdrop');
+        if (!wrapper) return;
+
+        const willExpand = !wrapper.classList.contains('is-expanded-variants');
+        collapseAllExpandedVariants();
+
+        if (willExpand) {
+            wrapper.classList.add('is-expanded-variants');
+            if (backdrop) backdrop.classList.remove('hidden');
+            if (btn) {
+                btn.innerHTML = '<i class="fa-solid fa-down-left-and-up-right-to-center text-[9px]"></i> <span>Collapse</span>';
+                btn.classList.add('bg-[#ff5000]', 'text-white', 'border-[#ff5000]');
+                btn.classList.remove('bg-white', 'text-slate-700');
+            }
+        }
+    };
+
+    window.collapseAllExpandedVariants = function() {
+        document.querySelectorAll('.is-expanded-variants').forEach(el => {
+            el.classList.remove('is-expanded-variants');
+            const btn = el.querySelector('button[onclick*="toggleExpandVariantPanel"]');
+            if (btn) {
+                btn.innerHTML = '<i class="fa-solid fa-up-right-and-down-left-from-center text-[9px]"></i> <span>Expand</span>';
+                btn.classList.remove('bg-[#ff5000]', 'text-white', 'border-[#ff5000]');
+                btn.classList.add('bg-white', 'text-slate-700');
+            }
+        });
+        const backdrop = document.getElementById('variant-expand-backdrop');
+        if (backdrop) backdrop.classList.add('hidden');
+    };
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') collapseAllExpandedVariants();
+    });
 
     // ================= 5. UNIFIED MASTER PRICING & STOCK CONTROLS =================
     function handleMasterCostInput(val) {
@@ -1994,6 +2271,7 @@
             usdIn.value = val;
             calcPrice(usdIn, 'USD');
         });
+        scheduleEditAutoSave(productId, true);
     };
 
     window.applyEditBatchStock = function(productId) {
@@ -2004,6 +2282,7 @@
             stkIn.value = val;
             if (typeof handleVariantStockInput === 'function') handleVariantStockInput(stkIn);
         });
+        scheduleEditAutoSave(productId, true);
     };
 
     // ================= 6. UPLOAD & VARIANTS SYSTEM =================
@@ -2057,10 +2336,13 @@
             new Sortable(productList, {
                 handle: '.product-drag-handle',
                 animation: 250,
+                delay: 150,
+                delayOnTouchOnly: true,
+                touchStartThreshold: 5,
                 ghostClass: 'opacity-40',
                 onEnd: function() {
-                    productOrderChanged = true;
-                    updateGlobalSaveBar();
+                    updateProductPositionBadges();
+                    autoSaveProductOrder();
                 }
             });
         }
@@ -2072,6 +2354,9 @@
             new Sortable(catSortable, { 
                 handle: '.handle', 
                 animation: 150,
+                delay: 150,
+                delayOnTouchOnly: true,
+                touchStartThreshold: 5,
                 ghostClass: 'opacity-40', 
                 onEnd: function() {
                     const badges = document.querySelectorAll('.cat-order-badge');
@@ -2093,10 +2378,14 @@
             uploadVariantSortable = new Sortable(list, { 
                 handle: '.handle', 
                 animation: 200,
+                delay: 150,
+                delayOnTouchOnly: true,
+                touchStartThreshold: 5,
                 ghostClass: 'bg-orange-100/70',
                 chosenClass: 'ring-2',
                 dragClass: 'shadow-2xl',
                 onEnd: function() {
+                    syncVariantPositionBadges(list);
                     syncUploadedFilesOrder();
                 }
             });
@@ -2319,10 +2608,19 @@
 
             const html = `
                 <div class="variant-row flex flex-col gap-2 bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm relative group hover:border-[#ff5000] transition-colors w-full min-w-0 box-border overflow-hidden" data-file-idx="${index}">
-                    <!-- ROW 1: Grip + Thumb + SKU Code + Actions -->
+                    <!-- ROW 1: Grip + Order + Thumb + SKU Code + Actions -->
                     <div class="flex items-center gap-1.5 w-full min-w-0">
-                        <div class="handle p-1 cursor-grab active:cursor-grabbing text-slate-400 hover:text-[#ff5000] hover:bg-orange-50 rounded transition-colors flex items-center justify-center shrink-0 touch-none select-none" style="touch-action: none;" title="Drag up or down to reorder">
-                            <i class="fa-solid fa-grip-vertical text-xs"></i>
+                        <div class="flex items-center bg-slate-50 border border-slate-200 rounded-lg overflow-hidden shrink-0">
+                            <div class="handle px-1 py-1 cursor-grab active:cursor-grabbing text-slate-400 hover:text-[#ff5000] hover:bg-orange-50 transition-colors flex items-center justify-center touch-none select-none" style="touch-action: none;" title="Drag up or down to reorder">
+                                <i class="fa-solid fa-grip-vertical text-[11px]"></i>
+                            </div>
+                            <button type="button" onclick="moveVariantRow(this, -1)" class="cursor-pointer px-1 py-1 text-slate-400 hover:text-[#ff5000] hover:bg-orange-50 border-l border-slate-200/80 transition-colors" title="Move up">
+                                <i class="fa-solid fa-chevron-up text-[9px]"></i>
+                            </button>
+                            <input type="number" min="1" value="${index + 1}" onchange="moveVariantRowToPosition(this, this.value)" onfocus="this.select()" class="variant-pos-input w-7 text-center font-mono text-[9px] font-black text-slate-700 bg-white border-l border-slate-200/80 outline-none focus:text-[#ff5000] py-0.5" title="Position #">
+                            <button type="button" onclick="moveVariantRow(this, 1)" class="cursor-pointer px-1 py-1 text-slate-400 hover:text-[#ff5000] hover:bg-orange-50 border-l border-slate-200/80 transition-colors" title="Move down">
+                                <i class="fa-solid fa-chevron-down text-[9px]"></i>
+                            </button>
                         </div>
                         <div class="relative w-9 h-9 bg-slate-50 border border-slate-200 rounded-lg p-0.5 shrink-0 cursor-pointer hover:border-[#ff5000] transition-colors flex items-center justify-center overflow-hidden" onclick="openImageViewer('${tempUrl}')">
                             <img src="${tempUrl}" class="w-full h-full object-contain mix-blend-multiply variant-image-preview">
@@ -2333,10 +2631,10 @@
                             <input type="text" name="variant_codes[]" value="${escapeHtml(defaultCode)}" oninput="autoSequenceCodes(this)" placeholder="Code" class="variant-code-input input-field w-full pl-5 pr-1 text-xs font-mono font-bold uppercase tracking-wider bg-slate-50 focus:bg-white h-7.5 py-0">
                         </div>
 
-                        <button type="button" onclick="toggleVariantDetails(this)" class="w-7 h-7 bg-slate-50 border border-slate-200 rounded-lg text-slate-500 hover:bg-orange-50 hover:text-[#ff5000] hover:border-orange-200 transition-colors flex items-center justify-center shrink-0 shadow-xs" title="More Details">
+                        <button type="button" onclick="toggleVariantDetails(this)" class="cursor-pointer w-7 h-7 bg-slate-50 border border-slate-200 rounded-lg text-slate-500 hover:bg-orange-50 hover:text-[#ff5000] hover:border-orange-200 transition-colors flex items-center justify-center shrink-0 shadow-xs" title="More Details">
                             <i class="fa-solid fa-sliders text-[11px]"></i>
                         </button>
-                        <button type="button" onclick="removeUploadVariantRow(this)" class="w-7 h-7 bg-slate-50 border border-slate-200 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors flex items-center justify-center shrink-0 shadow-xs" title="Remove item">
+                        <button type="button" onclick="removeUploadVariantRow(this)" class="cursor-pointer w-7 h-7 bg-slate-50 border border-slate-200 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors flex items-center justify-center shrink-0 shadow-xs" title="Remove item">
                             <i class="fa-solid fa-trash-can text-[11px]"></i>
                         </button>
                     </div>
@@ -2483,7 +2781,6 @@
                 e.stopPropagation();
                 e.target.closest('.tag-badge').remove();
                 updateHiddenInput();
-                updateGlobalSaveBar();
             }
         });
 
@@ -2514,7 +2811,6 @@
                 if (tags.length > 0) {
                     tags[tags.length - 1].remove();
                     updateHiddenInput();
-                    updateGlobalSaveBar();
                 }
             }
         });
@@ -2531,12 +2827,15 @@
             });
             input.value = '';
             updateHiddenInput();
-            updateGlobalSaveBar();
         }
 
         function updateHiddenInput() {
             const tags = Array.from(container.querySelectorAll('.tag-badge')).map(b => b.textContent.replace(' ', '').trim());
             hiddenInput.value = tags.join(', ');
+            const editForm = container.closest('form.edit-product-form');
+            if (editForm && editForm.dataset.productId) {
+                scheduleEditAutoSave(editForm.dataset.productId, true);
+            }
         }
     }
 
