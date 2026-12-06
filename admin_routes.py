@@ -1439,7 +1439,7 @@ def update_product(id):
                 p.price = _safe_float(request.form.get('price'), p.price)
             else:
                 p.price = updated_variants[0]['price']
-            p.stock = total_stock if user_stock is None else user_stock
+            p.stock = total_stock if (user_stock is None or len(updated_variants) > 1) else user_stock
         else:
             if request.form.get('price') is not None and str(request.form.get('price')).strip() != '':
                 p.price = _safe_float(request.form.get('price'), p.price)

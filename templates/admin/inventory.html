@@ -178,8 +178,11 @@
             
             <!-- Section Header -->
             <div class="flex items-center justify-between pb-2.5 border-b border-slate-100 shrink-0">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-xl bg-orange-50 border border-orange-100 flex items-center justify-center text-[#ff5000]">
+                <div class="flex items-center gap-2">
+                    <button type="button" id="desktop-close-quickadd-btn" onclick="toggleQuickAddPanel(false)" class="hidden lg:inline-flex w-7 h-7 rounded-lg bg-slate-100 hover:bg-orange-50 text-slate-500 hover:text-[#ff5000] border border-slate-200/80 items-center justify-center transition-all active:scale-95 shrink-0" title="Close Quick Add (Full Screen)">
+                        <i class="fa-solid fa-angles-left text-[11px]"></i>
+                    </button>
+                    <div class="w-8 h-8 rounded-xl bg-orange-50 border border-orange-100 flex items-center justify-center text-[#ff5000] shrink-0">
                         <i class="fa-solid fa-plus-circle text-sm"></i>
                     </div>
                     <div>
@@ -228,7 +231,7 @@
 
                     <div class="space-y-1 hidden animate-fadeIn" id="lego-type-container">
                         <label class="text-[9px] font-black text-[#ff5000] uppercase tracking-wider">LEGO Type</label>
-                        <select id="lego-type-select" class="input-field w-full border-[#ff5000] bg-orange-50/50 text-orange-950 font-bold" onchange="renderUploadVariants()">
+                        <select id="lego-type-select" class="input-field w-full border-[#ff5000] bg-orange-50/50 text-orange-950 font-bold">
                             <option value="minifigures">🧩 Minifigures</option>
                             <option value="building_sets">📦 Box Sets</option>
                         </select>
@@ -443,6 +446,9 @@
         <!-- Search & Storefront Filter Bar -->
         <div class="bg-white border border-slate-200/80 p-2 sm:p-2.5 rounded-2xl shadow-sm flex flex-col xl:flex-row justify-between items-stretch xl:items-center gap-2 shrink-0">
             <div class="flex items-center gap-2 w-full xl:w-auto flex-1 min-w-0">
+                <button type="button" id="desktop-open-quickadd-btn" onclick="toggleQuickAddPanel(true)" class="hidden px-3 py-2 bg-gradient-to-r from-[#ff9000] to-[#ff5000] text-white rounded-xl text-[10px] font-black uppercase tracking-wider items-center gap-1.5 shadow-sm active:scale-95 transition-all shrink-0" title="Open Quick Add">
+                    <i class="fa-solid fa-angles-right text-[10px]"></i> <span>Quick Add</span>
+                </button>
                 <div class="relative w-full xl:w-64">
                     <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
                     <input type="text" id="inventory-search-input" oninput="filterProducts()" placeholder="Search title, ID or #Code..." class="input-field pl-9 w-full bg-slate-50 border-slate-200 text-xs py-2">
@@ -797,6 +803,39 @@
         }
     }
 
+    let isQuickAddCollapsed = false;
+    function toggleQuickAddPanel(forceOpen) {
+        const panelQuickAdd = document.getElementById('panel-quickadd');
+        const panelCatalog = document.getElementById('panel-catalog');
+        const openBtn = document.getElementById('desktop-open-quickadd-btn');
+        const grid = document.getElementById('main-inventory-list');
+        if (!panelQuickAdd || !panelCatalog) return;
+
+        isQuickAddCollapsed = (forceOpen !== undefined) ? !forceOpen : !isQuickAddCollapsed;
+
+        if (isQuickAddCollapsed) {
+            panelQuickAdd.classList.add('lg:hidden');
+            panelQuickAdd.classList.remove('lg:flex');
+            panelCatalog.classList.remove('lg:col-span-8', 'xl:col-span-8', '2xl:col-span-9');
+            panelCatalog.classList.add('lg:col-span-12', 'xl:col-span-12', '2xl:col-span-12');
+            if (openBtn) { openBtn.classList.remove('hidden'); openBtn.classList.add('lg:inline-flex'); }
+            if (grid) {
+                grid.classList.remove('lg:grid-cols-3', 'xl:grid-cols-3', '2xl:grid-cols-3');
+                grid.classList.add('lg:grid-cols-4', 'xl:grid-cols-5', '2xl:grid-cols-5');
+            }
+        } else {
+            panelQuickAdd.classList.remove('lg:hidden');
+            panelQuickAdd.classList.add('lg:flex');
+            panelCatalog.classList.remove('lg:col-span-12', 'xl:col-span-12', '2xl:col-span-12');
+            panelCatalog.classList.add('lg:col-span-8', 'xl:col-span-8', '2xl:col-span-9');
+            if (openBtn) { openBtn.classList.add('hidden'); openBtn.classList.remove('lg:inline-flex'); }
+            if (grid) {
+                grid.classList.remove('lg:grid-cols-4', 'xl:grid-cols-5', '2xl:grid-cols-5');
+                grid.classList.add('lg:grid-cols-3', 'xl:grid-cols-3', '2xl:grid-cols-3');
+            }
+        }
+    }
+
     // Auto-restore 2-column split view when resizing to desktop/tablet landscape (>= 1024px)
     window.addEventListener('resize', () => {
         if (window.innerWidth >= 1024) {
@@ -806,7 +845,7 @@
                 panelCatalog.classList.remove('hidden');
                 panelCatalog.classList.add('flex');
             }
-            if (panelQuickAdd) {
+            if (panelQuickAdd && !isQuickAddCollapsed) {
                 panelQuickAdd.classList.remove('hidden');
                 panelQuickAdd.classList.add('flex');
             }
@@ -1915,8 +1954,6 @@
         allStockInputs.forEach(inp => {
             inp.value = val;
         });
-        const mainStock = document.getElementById('main-stock-qty');
-        if (mainStock) mainStock.value = val * allStockInputs.length;
         if (typeof showClientToast === 'function') {
             showClientToast(`Stock ${val} applied to all items`);
         }
@@ -1999,10 +2036,6 @@
             input.value = stockVal;
             if (typeof handleVariantStockInput === 'function') handleVariantStockInput(input);
         });
-        const mainStock = document.getElementById('main-stock-qty');
-        if (mainStock && inputs.length > 0) {
-            mainStock.value = stockVal * inputs.length;
-        }
         const oosCb = document.getElementById('quickadd-out-of-stock');
         if (oosCb) oosCb.checked = (stockVal === 0);
         if (notify && typeof showClientToast === 'function') {
@@ -2015,10 +2048,25 @@
         if (inputs.length === 0) return;
         let sum = 0;
         inputs.forEach(inp => { sum += (parseInt(inp.value) || 0); });
-        const mainStock = document.getElementById('main-stock-qty');
-        if (mainStock) mainStock.value = sum;
+        // Keep main-stock-qty as per-variant default when multiple variants exist to prevent feedback multiplication
+        if (inputs.length === 1) {
+            const mainStock = document.getElementById('main-stock-qty');
+            if (mainStock) mainStock.value = sum;
+        }
         const oosCb = document.getElementById('quickadd-out-of-stock');
         if (oosCb) oosCb.checked = (sum <= 0);
+    }
+
+    function syncEditProductStockFromVariants(editForm) {
+        if (!editForm || !editForm.dataset.productId) return;
+        const pid = editForm.dataset.productId;
+        const inputs = editForm.querySelectorAll('input[name="v_stocks[]"]');
+        if (inputs.length === 0) return;
+        let sum = 0;
+        inputs.forEach(inp => { sum += Math.max(0, parseInt(inp.value) || 0); });
+        const stockInput = document.getElementById(`edit-product-stock-${pid}`);
+        if (stockInput) stockInput.value = sum;
+        handleEditProductStockInput(pid, sum);
     }
 
     window.toggleProductEditOOS = function(productId, isOos) {
@@ -2092,6 +2140,9 @@
         
         if (row.closest('#variant-list')) {
             recalculateTotalVariantStock();
+        } else {
+            const editForm = row.closest('form.edit-product-form');
+            if (editForm) syncEditProductStockFromVariants(editForm);
         }
     };
 
@@ -2111,6 +2162,9 @@
         }
         if (row && row.closest('#variant-list')) {
             recalculateTotalVariantStock();
+        } else if (row) {
+            const editForm = row.closest('form.edit-product-form');
+            if (editForm) syncEditProductStockFromVariants(editForm);
         }
     };
 
@@ -2320,7 +2374,6 @@
                 if(legoChecked) legoTypeContainer.classList.remove('hidden');
                 else legoTypeContainer.classList.add('hidden');
                 updateAddCatList();
-                renderUploadVariants();
             });
         });
 
