@@ -37,8 +37,8 @@
     .product-item.is-editing:hover { transform: none !important; }
     
     @keyframes editModalIn { 
-        from { opacity: 0; transform: scale(0.97); } 
-        to { opacity: 1; transform: scale(1); } 
+        from { opacity: 0; } 
+        to { opacity: 1; } 
     }
 
     /* Prevent iPad/touch Safari focus zoom & scroll-reset bounce on inputs */
@@ -766,7 +766,7 @@
 </div>
 
 <!-- ==================== VARIANT EXPAND BACKDROP ==================== -->
-<div id="variant-expand-backdrop" onclick="collapseAllExpandedVariants()" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-[65] hidden"></div>
+<div id="variant-expand-backdrop" onclick="collapseAllExpandedVariants()" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-[55] hidden"></div>
 
 <!-- ==================== BULK SAVE PROGRESS OVERLAY ==================== -->
 <div id="bulk-save-overlay" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md z-[100] hidden items-center justify-center flex-col p-6 overscroll-contain">
@@ -1879,7 +1879,7 @@
 
         if (willExpand) {
             wrapper.classList.add('is-expanded-variants');
-            if (backdrop) backdrop.classList.remove('hidden');
+            if (backdrop && !wrapper.closest('.edit-mode')) backdrop.classList.remove('hidden');
             if (btn) {
                 btn.innerHTML = '<i class="fa-solid fa-down-left-and-up-right-to-center text-[9px]"></i> <span>Collapse</span>';
                 btn.classList.add('bg-[#ff5000]', 'text-white', 'border-[#ff5000]');
