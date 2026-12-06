@@ -567,7 +567,7 @@
                             <button type="button" onclick="moveProductCard('{{ p.id }}', -1)" class="cursor-pointer px-1 py-1 text-slate-500 hover:bg-orange-50 hover:text-[#ff5000] border-l border-slate-200/70 transition-colors" title="Move earlier">
                                 <i class="fa-solid fa-chevron-up text-[9px]"></i>
                             </button>
-                            <input type="number" min="1" value="{{ loop.index }}" onchange="moveProductToPosition('{{ p.id }}', this.value)" onfocus="this.select()" class="product-pos-input w-8 text-center font-mono text-[9px] font-black text-slate-700 bg-slate-50/80 border-l border-slate-200/70 outline-none focus:bg-white focus:text-[#ff5000] py-0.5" title="Type position # to move">
+                            <input type="number" min="1" value="{{ loop.revindex }}" onchange="moveProductToPosition('{{ p.id }}', this.value)" onfocus="this.select()" class="product-pos-input w-8 text-center font-mono text-[9px] font-black text-slate-700 bg-slate-50/80 border-l border-slate-200/70 outline-none focus:bg-white focus:text-[#ff5000] py-0.5" title="Type position # to move">
                             <button type="button" onclick="moveProductCard('{{ p.id }}', 1)" class="cursor-pointer px-1 py-1 text-slate-500 hover:bg-orange-50 hover:text-[#ff5000] border-l border-slate-200/70 transition-colors" title="Move later">
                                 <i class="fa-solid fa-chevron-down text-[9px]"></i>
                             </button>
@@ -1723,7 +1723,7 @@
         const items = document.querySelectorAll('#main-inventory-list .product-item');
         items.forEach((el, idx) => {
             const posInput = el.querySelector('.product-pos-input');
-            if (posInput) posInput.value = idx + 1;
+            if (posInput) posInput.value = items.length - idx;
         });
     }
 
@@ -1790,7 +1790,8 @@
         if (!list || !item) return;
 
         const items = Array.from(list.querySelectorAll('.product-item'));
-        const targetIdx = Math.max(0, Math.min(items.length - 1, (parseInt(targetPosRaw, 10) || 1) - 1));
+        const posNum = Math.max(1, Math.min(items.length, parseInt(targetPosRaw, 10) || 1));
+        const targetIdx = items.length - posNum;
         const currentIdx = items.indexOf(item);
         if (targetIdx === currentIdx) {
             updateProductPositionBadges();
