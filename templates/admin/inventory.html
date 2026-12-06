@@ -148,6 +148,23 @@
     .is-expanded-variants .sortable-container > * + * {
         margin-top: 0 !important;
     }
+    @media (min-width: 1024px) {
+        #panel-quickadd {
+            transition: width 0.42s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.28s ease, transform 0.42s cubic-bezier(0.32, 0.72, 0, 1), margin-right 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+            will-change: width, transform, opacity;
+        }
+        #panel-quickadd.is-quickadd-collapsed {
+            width: 0 !important;
+            opacity: 0;
+            transform: translateX(-28px) scale(0.98);
+            margin-right: -1rem;
+            pointer-events: none;
+            overflow: hidden;
+        }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        #panel-quickadd { transition: none !important; }
+    }
 </style>
 {% endblock %}
 
@@ -169,18 +186,18 @@
         </button>
     </div>
 
-    <!-- Main Grid: 1-column on Tablet Portrait / Mobile, 12-column on Tablet Landscape & Desktop (1024px+) -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 md:gap-4 flex-1 min-h-0 overflow-hidden">
+    <!-- Main Split: 1-column on Tablet Portrait / Mobile, Flex Split on iPad Landscape & Desktop (1024px+) -->
+    <div class="flex flex-col lg:flex-row gap-3.5 md:gap-4 flex-1 min-h-0 overflow-hidden">
         
         <!-- ==================== LEFT COLUMN: QUICK UPLOAD FORM ==================== -->
-        <section id="panel-quickadd" class="lg:col-span-4 xl:col-span-4 2xl:col-span-3 h-full min-h-0 flex-col hidden lg:flex w-full">
+        <section id="panel-quickadd" class="lg:w-[340px] xl:w-[380px] 2xl:w-[400px] lg:shrink-0 h-full min-h-0 flex-col hidden lg:flex w-full">
             <div id="quick-add-form-container" class="flex flex-col flex-1 min-h-0 min-w-0 w-full bg-white p-3.5 sm:p-4 rounded-2xl md:rounded-3xl shadow-sm border border-slate-200/80 overflow-y-auto overflow-x-hidden custom-admin-scrollbar">
             
             <!-- Section Header -->
             <div class="flex items-center justify-between pb-2.5 border-b border-slate-100 shrink-0">
                 <div class="flex items-center gap-2">
-                    <button type="button" id="desktop-close-quickadd-btn" onclick="toggleQuickAddPanel(false)" class="hidden lg:inline-flex w-7 h-7 rounded-lg bg-slate-100 hover:bg-orange-50 text-slate-500 hover:text-[#ff5000] border border-slate-200/80 items-center justify-center transition-all active:scale-95 shrink-0" title="Close Quick Add (Full Screen)">
-                        <i class="fa-solid fa-angles-left text-[11px]"></i>
+                    <button type="button" id="desktop-close-quickadd-btn" onclick="toggleQuickAddPanel(false)" class="hidden lg:inline-flex w-9 h-9 rounded-xl bg-slate-100 hover:bg-orange-50 text-slate-500 hover:text-[#ff5000] border border-slate-200/80 items-center justify-center transition-all active:scale-95 shrink-0" title="Slide Close Quick Add (Full Screen)">
+                        <i class="fa-solid fa-angles-left text-xs"></i>
                     </button>
                     <div class="w-8 h-8 rounded-xl bg-orange-50 border border-orange-100 flex items-center justify-center text-[#ff5000] shrink-0">
                         <i class="fa-solid fa-plus-circle text-sm"></i>
@@ -441,12 +458,12 @@
     </section>
 
     <!-- ==================== RIGHT COLUMN: PRODUCT CATALOG GRID ==================== -->
-    <section id="panel-catalog" class="lg:col-span-8 xl:col-span-8 2xl:col-span-9 h-full min-h-0 flex flex-col space-y-2 w-full">
+    <section id="panel-catalog" class="lg:flex-1 lg:min-w-0 h-full min-h-0 flex flex-col space-y-2 w-full">
         
         <!-- Search & Storefront Filter Bar -->
         <div class="bg-white border border-slate-200/80 p-2 sm:p-2.5 rounded-2xl shadow-sm flex flex-col xl:flex-row justify-between items-stretch xl:items-center gap-2 shrink-0">
             <div class="flex items-center gap-2 w-full xl:w-auto flex-1 min-w-0">
-                <button type="button" id="desktop-open-quickadd-btn" onclick="toggleQuickAddPanel(true)" class="hidden px-3 py-2 bg-gradient-to-r from-[#ff9000] to-[#ff5000] text-white rounded-xl text-[10px] font-black uppercase tracking-wider items-center gap-1.5 shadow-sm active:scale-95 transition-all shrink-0" title="Open Quick Add">
+                <button type="button" id="desktop-open-quickadd-btn" onclick="toggleQuickAddPanel(true)" class="hidden px-3.5 py-2.5 bg-gradient-to-r from-[#ff9000] to-[#ff5000] text-white rounded-xl text-[10px] font-black uppercase tracking-wider items-center gap-1.5 shadow-sm active:scale-95 transition-all shrink-0" title="Slide Open Quick Add">
                     <i class="fa-solid fa-angles-right text-[10px]"></i> <span>Quick Add</span>
                 </button>
                 <div class="relative w-full xl:w-64">
@@ -806,28 +823,21 @@
     let isQuickAddCollapsed = false;
     function toggleQuickAddPanel(forceOpen) {
         const panelQuickAdd = document.getElementById('panel-quickadd');
-        const panelCatalog = document.getElementById('panel-catalog');
         const openBtn = document.getElementById('desktop-open-quickadd-btn');
         const grid = document.getElementById('main-inventory-list');
-        if (!panelQuickAdd || !panelCatalog) return;
+        if (!panelQuickAdd) return;
 
         isQuickAddCollapsed = (forceOpen !== undefined) ? !forceOpen : !isQuickAddCollapsed;
 
         if (isQuickAddCollapsed) {
-            panelQuickAdd.classList.add('lg:hidden');
-            panelQuickAdd.classList.remove('lg:flex');
-            panelCatalog.classList.remove('lg:col-span-8', 'xl:col-span-8', '2xl:col-span-9');
-            panelCatalog.classList.add('lg:col-span-12', 'xl:col-span-12', '2xl:col-span-12');
+            panelQuickAdd.classList.add('is-quickadd-collapsed');
             if (openBtn) { openBtn.classList.remove('hidden'); openBtn.classList.add('lg:inline-flex'); }
             if (grid) {
                 grid.classList.remove('lg:grid-cols-3', 'xl:grid-cols-3', '2xl:grid-cols-3');
                 grid.classList.add('lg:grid-cols-4', 'xl:grid-cols-5', '2xl:grid-cols-5');
             }
         } else {
-            panelQuickAdd.classList.remove('lg:hidden');
-            panelQuickAdd.classList.add('lg:flex');
-            panelCatalog.classList.remove('lg:col-span-12', 'xl:col-span-12', '2xl:col-span-12');
-            panelCatalog.classList.add('lg:col-span-8', 'xl:col-span-8', '2xl:col-span-9');
+            panelQuickAdd.classList.remove('is-quickadd-collapsed');
             if (openBtn) { openBtn.classList.add('hidden'); openBtn.classList.remove('lg:inline-flex'); }
             if (grid) {
                 grid.classList.remove('lg:grid-cols-4', 'xl:grid-cols-5', '2xl:grid-cols-5');

@@ -115,14 +115,36 @@
             border-radius: 12px;
             box-shadow: 0 4px 14px -1px rgba(0,0,0,0.08), 0 1px 3px rgba(0,0,0,0.04);
             border-bottom: 2px solid #ff5000;
-            transition: left 0.32s cubic-bezier(0.16, 1, 0.3, 1), width 0.32s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+            transition: left 0.38s cubic-bezier(0.32, 1.22, 0.45, 1), width 0.38s cubic-bezier(0.32, 1.22, 0.45, 1), opacity 0.2s ease;
             opacity: 0;
             will-change: left, width, opacity;
         }
         .hide-scrollbar::-webkit-scrollbar { display: none; }
         .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
         
-        /* Mobile Bottom Nav Bar Styling */
+        /* Mobile Bottom Nav Bar Styling + Liquid Motion Pill */
+        #mobile-bottom-nav {
+            background: rgba(255, 255, 255, 0.82);
+            backdrop-filter: blur(22px) saturate(180%);
+            -webkit-backdrop-filter: blur(22px) saturate(180%);
+            border-top: 1px solid rgba(255, 255, 255, 0.65);
+        }
+        .mobile-nav-liquid-pill {
+            position: absolute;
+            z-index: 1;
+            pointer-events: none;
+            border-radius: 16px;
+            background: linear-gradient(135deg, rgba(255, 144, 0, 0.16) 0%, rgba(255, 80, 0, 0.10) 100%);
+            border: 1px solid rgba(255, 80, 0, 0.20);
+            box-shadow: 0 4px 14px -2px rgba(255, 80, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+            transition: left 0.42s cubic-bezier(0.32, 1.28, 0.45, 1), width 0.42s cubic-bezier(0.32, 1.28, 0.45, 1), transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+            transform-origin: center;
+            opacity: 0;
+            will-change: left, width, transform, opacity;
+        }
+        .mobile-nav-liquid-pill.is-flowing {
+            transform: scaleX(1.12) scaleY(0.92);
+        }
         .mobile-nav-item {
             display: flex;
             flex-direction: column;
@@ -135,14 +157,20 @@
             font-weight: 800;
             text-transform: uppercase;
             letter-spacing: 0.05em;
-            transition: all 0.2s;
+            transition: color 0.22s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
             position: relative;
+            z-index: 2;
         }
         .mobile-nav-item.active {
             color: #ff5000;
         }
         .mobile-nav-item:active {
             transform: scale(0.92);
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .nav-active-pill, .mobile-nav-liquid-pill, .mobile-nav-item {
+                transition: none !important;
+            }
         }
     </style>
     {% block head %}{% endblock %}
@@ -385,7 +413,8 @@
     </script>
     
     <!-- MOBILE BOTTOM NAVIGATION BAR (Fixed Bottom for Phone) -->
-    <nav class="md:hidden shrink-0 bg-white/95 backdrop-blur-xl border-t border-slate-200/90 shadow-[0_-8px_20px_rgba(0,0,0,0.05)] px-2 pt-1 pb-[calc(0.4rem+env(safe-area-inset-bottom,0px))] flex items-center justify-around z-40">
+    <nav id="mobile-bottom-nav" class="md:hidden relative shrink-0 shadow-[0_-8px_24px_rgba(0,0,0,0.06)] px-2 pt-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom,0px))] flex items-center justify-around z-40">
+        <div id="mobile-nav-liquid-pill" class="mobile-nav-liquid-pill"></div>
         <a href="{{ url_for('admin_dashboard') }}" class="mobile-nav-item {% if request.endpoint in ['admin_dashboard', 'admin.admin_dashboard'] %}active{% endif %}">
             <i class="fa-solid fa-chart-pie text-base mb-1"></i>
             <span>Overview</span>
@@ -583,10 +612,94 @@
                 }
             }
 
+            function initMobileNavLiquidSlider() {
+                const mobileNav = document.getElementById('mobile-bottom-nav');
+                const pill = document.getElementById('mobile-nav-liquid-pill');
+                if (!mobileNav || !pill) return;
+
+                const activeItem = mobileNav.querySelector('.mobile-nav-item.active');
+
+                function placePill(item, smooth = true) {
+                    if (!item) return;
+                    if (!smooth) pill.style.transition = 'none';
+                    else pill.style.transition = '';
+
+                    const padX = 4;
+                    pill.style.left = (item.offsetLeft + padX) + 'px';
+                    pill.style.width = Math.max(0, item.offsetWidth - padX * 2) + 'px';
+                    pill.style.top = (item.offsetTop + 2) + 'px';
+                    pill.style.height = Math.max(0, item.offsetHeight - 4) + 'px';
+                    pill.style.opacity = '1';
+
+                    if (!smooth) {
+                        pill.offsetHeight;
+                        pill.style.transition = '';
+                    } else {
+                        pill.classList.add('is-flowing');
+                        clearTimeout(pill._flowTimer);
+                        pill._flowTimer = setTimeout(() => pill.classList.remove('is-flowing'), 240);
+                    }
+                }
+
+                let flowedFromHistory = false;
+                if (activeItem) {
+                    try {
+                        const stored = sessionStorage.getItem('admin_mobile_nav_last_pos');
+                        if (stored) {
+                            const prev = JSON.parse(stored);
+                            const elapsed = Date.now() - (prev.time || 0);
+                            if (elapsed < 3000 && typeof prev.left === 'number' && Math.abs(prev.left - activeItem.offsetLeft) > 3) {
+                                pill.style.transition = 'none';
+                                pill.style.left = (prev.left + 4) + 'px';
+                                pill.style.width = Math.max(0, prev.width - 8) + 'px';
+                                pill.style.top = (prev.top + 2) + 'px';
+                                pill.style.height = Math.max(0, prev.height - 4) + 'px';
+                                pill.style.opacity = '1';
+                                pill.offsetHeight;
+
+                                requestAnimationFrame(() => {
+                                    requestAnimationFrame(() => {
+                                        placePill(activeItem, true);
+                                    });
+                                });
+                                flowedFromHistory = true;
+                            }
+                        }
+                    } catch(e) {}
+                    if (!flowedFromHistory) placePill(activeItem, false);
+                }
+
+                mobileNav.querySelectorAll('.mobile-nav-item').forEach(item => {
+                    item.addEventListener('pointerdown', () => {
+                        placePill(item, true);
+                    });
+                    item.addEventListener('click', () => {
+                        try {
+                            sessionStorage.setItem('admin_mobile_nav_last_pos', JSON.stringify({
+                                left: item.offsetLeft,
+                                width: item.offsetWidth,
+                                top: item.offsetTop,
+                                height: item.offsetHeight,
+                                time: Date.now()
+                            }));
+                        } catch(e) {}
+                        placePill(item, true);
+                        mobileNav.querySelectorAll('.mobile-nav-item').forEach(el => el.classList.remove('active'));
+                        item.classList.add('active');
+                    });
+                });
+
+                window.addEventListener('resize', () => {
+                    const cur = mobileNav.querySelector('.mobile-nav-item.active');
+                    if (cur) placePill(cur, false);
+                });
+            }
+
             if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', initNavSlider);
+                document.addEventListener('DOMContentLoaded', () => { initNavSlider(); initMobileNavLiquidSlider(); });
             } else {
                 initNavSlider();
+                initMobileNavLiquidSlider();
             }
         })();
     </script>
