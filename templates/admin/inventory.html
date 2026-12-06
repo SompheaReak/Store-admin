@@ -18,16 +18,27 @@
         letter-spacing: -0.015em;
     }
 
-    /* Edit Mode Smooth Transitions */
+    /* Edit Mode Full-Screen Popup Modal */
     .edit-mode { display: none; }
-    .is-editing .view-mode { display: none; }
-    .is-editing .edit-mode { display: block; animation: slideDown 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
-    .is-editing { grid-column: 1 / -1 !important; overflow: visible !important; will-change: auto !important; transform: none !important; }
+    .is-editing { will-change: auto !important; transform: none !important; }
+    .is-editing .edit-mode {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        background: rgba(15, 23, 42, 0.65);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.75rem;
+        animation: editModalIn 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+    }
     .product-item.is-editing:hover { transform: none !important; }
     
-    @keyframes slideDown { 
-        from { opacity: 0; transform: translateY(-12px); } 
-        to { opacity: 1; transform: translateY(0); } 
+    @keyframes editModalIn { 
+        from { opacity: 0; transform: scale(0.97); } 
+        to { opacity: 1; transform: scale(1); } 
     }
 
     /* Prevent iPad/touch Safari focus zoom & scroll-reset bounce on inputs */
@@ -672,7 +683,7 @@
                 </div>
 
                 <!-- DYNAMIC EDIT CONTAINER (built on-demand when clicked) -->
-                <div class="edit-mode" id="edit-mode-{{p.id}}"></div>
+                <div class="edit-mode" id="edit-mode-{{p.id}}" onclick="if(event.target === this) toggleEdit('{{p.id}}')"></div>
             </div>
             {% endfor %}
             {% if not products %}
@@ -953,7 +964,7 @@
                         <input type="text" name="v_codes[]" value="${escapeHtml(v.code || '')}" oninput="autoSequenceCodes(this)" placeholder="Code" class="variant-code-input input-field w-full pl-5 pr-1 text-xs font-mono font-bold uppercase tracking-wider bg-slate-50 focus:bg-white h-7.5 py-0">
                     </div>
 
-                    <button type="button" onclick="toggleVariantDetails(this)" class="cursor-pointer w-7 h-7 bg-slate-50 border border-slate-200 rounded-lg text-slate-500 hover:bg-orange-50 hover:text-[#ff5000] hover:border-orange-200 transition-colors flex items-center justify-center shrink-0 shadow-xs" title="More Details">
+                    <button type="button" onclick="toggleVariantDetails(this)" class="cursor-pointer w-7 h-7 bg-orange-100 border border-orange-200 rounded-lg text-[#ff5000] transition-colors flex items-center justify-center shrink-0 shadow-xs" title="More Details">
                         <i class="fa-solid fa-sliders text-[11px]"></i>
                     </button>
                     <button type="button" onclick="removeVariantRow(this, '${p.id}')" class="cursor-pointer w-7 h-7 bg-slate-50 border border-slate-200 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors flex items-center justify-center shrink-0 shadow-xs" title="Delete Variant">
@@ -1011,7 +1022,7 @@
                     </div>
                 </div>
 
-                <div class="variant-details hidden border-t border-slate-100 pt-2 space-y-2 w-full min-w-0">
+                <div class="variant-details border-t border-slate-100 pt-2 space-y-2 w-full min-w-0">
                     <div>
                         <input type="text" name="v_names[]" value="${escapeHtml(v.name || '')}" placeholder="Variant Name" class="input-field w-full text-xs font-bold bg-white h-7.5 py-0">
                     </div>
@@ -1046,7 +1057,7 @@
         const firstVarImg = variants.length > 0 ? (variants[0].image || p.image) : p.image;
 
         container.innerHTML = `
-        <form action="/admin/product/update/${p.id}" method="POST" enctype="multipart/form-data" class="bg-slate-50 p-5 md:p-6 rounded-3xl border-2 border-[#ff5000] ring-4 ring-orange-500/10 shadow-2xl relative w-full max-h-[85vh] overflow-y-auto custom-admin-scrollbar overscroll-contain edit-product-form" data-product-id="${p.id}">
+        <form action="/admin/product/update/${p.id}" method="POST" enctype="multipart/form-data" onclick="event.stopPropagation()" class="bg-slate-50 p-4 sm:p-5 md:p-6 rounded-3xl border-2 border-[#ff5000] ring-4 ring-orange-500/10 shadow-2xl relative w-full max-w-6xl max-h-[92dvh] overflow-y-auto custom-admin-scrollbar overscroll-contain edit-product-form" data-product-id="${p.id}">
             <div class="flex justify-between items-center border-b border-slate-200 pb-3.5 mb-4 sticky top-0 bg-slate-50/95 backdrop-blur z-20 pt-1 -mt-1 gap-2">
                 <div class="flex items-center gap-2">
                     <div class="w-8 h-8 rounded-xl bg-orange-100 flex items-center justify-center text-[#ff5000]">
@@ -1235,7 +1246,7 @@
                     </div>
                 </div>` : ''}
 
-                <div id="sortable-variants-${p.id}" class="space-y-2 max-h-[45vh] overflow-y-auto overflow-x-hidden w-full min-w-0 pr-0.5 custom-admin-scrollbar overscroll-contain sortable-container">
+                <div id="sortable-variants-${p.id}" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-[52vh] overflow-y-auto overflow-x-hidden w-full min-w-0 pr-0.5 custom-admin-scrollbar overscroll-contain sortable-container">
                     ${variantRowsHtml}
                 </div>
             </div>
@@ -1326,7 +1337,6 @@
         item.classList.toggle('is-editing'); 
         if (item.classList.contains('is-editing')) {
             syncFirstVariantThumbnail(id);
-            setTimeout(() => item.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 150);
         }
     }
     
